@@ -52,38 +52,45 @@ export class PaymentService {
    * Calculate the total fees for a payment.
    * Fee structure: 2.9% + $0.30 per transaction (standard processing fee).
    *
-   * WARNING: This uses floating point arithmetic on dollar amounts.
-   * For financial calculations, amounts should be represented as
-   * integer cents to avoid precision errors. For example:
-   *   0.1 + 0.2 === 0.30000000000000004 in JavaScript
+   * All arithmetic is performed in integer cents to avoid
+   * floating-point precision errors.
    */
   calculateFees(amount: number): { fee: number; total: number } {
-    const percentageFee = amount * 0.029;
-    const fixedFee = 0.30;
-    const fee = percentageFee + fixedFee;
-    const total = amount + fee;
-    return { fee, total };
+    const amountCents = Math.round(amount * 100);
+    const percentageFeeCents = Math.round(amountCents * 0.029);
+    const fixedFeeCents = 30;
+    const feeCents = percentageFeeCents + fixedFeeCents;
+    const totalCents = amountCents + feeCents;
+    return { fee: feeCents / 100, total: totalCents / 100 };
   }
 
   /**
    * Split a bill among N participants.
    * Returns each participant's share including their portion of fees.
+   * Uses integer cents to avoid floating-point errors. Any remainder
+   * cents are distributed one each to the first participants.
    */
   splitPayment(totalAmount: number, numberOfParticipants: number): number[] {
-    const perPerson = totalAmount / numberOfParticipants;
-    return Array(numberOfParticipants).fill(perPerson);
+    const totalCents = Math.round(totalAmount * 100);
+    const baseCents = Math.floor(totalCents / numberOfParticipants);
+    const remainderCents = totalCents - baseCents * numberOfParticipants;
+    return Array.from({ length: numberOfParticipants }, (_, i) => {
+      const cents = baseCents + (i < remainderCents ? 1 : 0);
+      return cents / 100;
+    });
   }
 
   /**
    * Calculate running balance after a series of transactions.
    * Used for statement generation.
+   * Arithmetic is performed in integer cents to avoid precision drift.
    */
   calculateRunningBalance(startingBalance: number, amounts: number[]): number[] {
     const balances: number[] = [];
-    let current = startingBalance;
+    let currentCents = Math.round(startingBalance * 100);
     for (const amount of amounts) {
-      current = current + amount;  // floating point addition
-      balances.push(current);
+      currentCents = currentCents + Math.round(amount * 100);
+      balances.push(currentCents / 100);
     }
     return balances;
   }
