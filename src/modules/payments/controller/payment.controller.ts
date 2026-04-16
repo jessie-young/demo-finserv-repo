@@ -8,8 +8,13 @@ const paymentService = new PaymentService();
 
 router.post('/', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { fromAccountId, toAccountId, amount, currency } = req.body;
-    const payment = await paymentService.processPayment(fromAccountId, toAccountId, amount, currency);
+    const { fromAccountId, toAccountId, amount, currency, description, recipientName } = req.body;
+    const payment = await paymentService.processPayment(fromAccountId, toAccountId, amount, currency, {
+      description,
+      recipientName,
+      alertEmail: req.user?.email,
+      alertUserName: req.user?.email,
+    });
     res.status(201).json({
       ...payment,
       formattedAmount: formatCurrency(payment.amount, payment.currency),

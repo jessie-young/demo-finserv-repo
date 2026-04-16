@@ -1,12 +1,53 @@
 import { v4 as uuidv4 } from 'uuid';
 import { Payment } from '../../../shared/types';
 import { AccountService } from '../../accounts/service/account.service';
+import { NotificationService, LargeTransactionAlertVariables } from '../../notifications/service/notification.service';
+import { TransactionService } from '../../transactions/service/transaction.service';
+import { formatCurrency } from '../../../shared/utils';
 
 // In-memory payment store
 const payments: Map<string, Payment> = new Map();
 const accountService = new AccountService();
 
+// Defaults match the thresholds described in the feature spec. Amounts are
+// expressed in the payment's currency (dollars for USD, etc.).
+const DEFAULT_SINGLE_TRANSACTION_THRESHOLD = 10_000;
+const DEFAULT_DAILY_CUMULATIVE_THRESHOLD = 50_000;
+
+function parseThreshold(value: string | undefined, fallback: number): number {
+  if (!value) return fallback;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+export interface PaymentOptions {
+  description?: string;
+  /**
+   * Email address to notify when the payment crosses a large-transaction
+   * threshold. When omitted, no alert is sent. Per-account or per-account-type
+   * thresholds can be supplied via `thresholds`.
+   */
+  alertEmail?: string;
+  alertUserName?: string;
+  recipientName?: string;
+  thresholds?: {
+    singleTransaction?: number;
+    dailyCumulative?: number;
+  };
+}
+
 export class PaymentService {
+  private notificationService: NotificationService;
+  private transactionService: TransactionService;
+
+  constructor(
+    notificationService: NotificationService = new NotificationService(),
+    transactionService: TransactionService = new TransactionService(),
+  ) {
+    this.notificationService = notificationService;
+    this.transactionService = transactionService;
+  }
+
   /**
    * Process a payment between two accounts.
    * Debits the source account and credits the destination account.
@@ -16,7 +57,7 @@ export class PaymentService {
     toAccountId: string,
     amount: number,
     currency: string,
-    description?: string
+    options: PaymentOptions = {},
   ): Promise<Payment> {
     const payment: Payment = {
       id: uuidv4(),
@@ -43,6 +84,15 @@ export class PaymentService {
     } catch (error: any) {
       payment.status = 'failed';
       throw error;
+    }
+
+    // Post-transaction hook: emit a large-transaction alert when the amount
+    // or the account's daily cumulative activity crosses the configured
+    // threshold. Failures here must not fail the payment itself.
+    try {
+      await this.emitLargeTransactionAlert(payment, options);
+    } catch (err) {
+      console.error('[large_transaction] notification failed', err);
     }
 
     return payment;
@@ -109,5 +159,46 @@ export class PaymentService {
 
     payment.status = 'refunded';
     return payment;
+  }
+
+  /**
+   * Check large-transaction thresholds and dispatch an email alert via the
+   * notification service when either limit is crossed. Exposed for tests
+   * and for callers that want to trigger the check independently.
+   */
+  async emitLargeTransactionAlert(payment: Payment, options: PaymentOptions = {}): Promise<boolean> {
+    if (payment.status !== 'completed' || !options.alertEmail) {
+      return false;
+    }
+
+    const singleThreshold = options.thresholds?.singleTransaction
+      ?? parseThreshold(process.env.LARGE_TRANSACTION_THRESHOLD, DEFAULT_SINGLE_TRANSACTION_THRESHOLD);
+    const dailyThreshold = options.thresholds?.dailyCumulative
+      ?? parseThreshold(process.env.DAILY_TRANSACTION_THRESHOLD, DEFAULT_DAILY_CUMULATIVE_THRESHOLD);
+
+    const dailyTotal = (await this.transactionService.getDailyTotal(payment.fromAccountId,
+      payment.completedAt ?? payment.initiatedAt)) + payment.amount;
+
+    const singleExceeded = payment.amount >= singleThreshold;
+    const dailyExceeded = dailyTotal >= dailyThreshold;
+
+    if (!singleExceeded && !dailyExceeded) {
+      return false;
+    }
+
+    const alertReason = singleExceeded ? 'single' : 'daily-cumulative';
+    const variables: LargeTransactionAlertVariables = {
+      userName: options.alertUserName ?? 'Customer',
+      alertReason,
+      amount: formatCurrency(payment.amount, payment.currency),
+      fromAccount: payment.fromAccountId,
+      toAccount: payment.toAccountId,
+      recipientName: options.recipientName ?? payment.toAccountId,
+      date: (payment.completedAt ?? payment.initiatedAt).toISOString(),
+      reference: payment.reference,
+    };
+
+    await this.notificationService.sendLargeTransactionAlert(options.alertEmail, variables);
+    return true;
   }
 }

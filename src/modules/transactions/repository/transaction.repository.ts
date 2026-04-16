@@ -72,4 +72,22 @@ export class TransactionRepository {
     const accountTxns = transactions.filter((t) => t.accountId === accountId);
     return [...new Set(accountTxns.map((t) => t.category))];
   }
+
+  /**
+   * Sum the absolute amount of transactions recorded for the given account
+   * on the same UTC calendar day as `reference`. Used to detect when an
+   * account has crossed a cumulative daily-activity threshold.
+   */
+  async getDailyTotal(accountId: string, reference: Date = new Date()): Promise<number> {
+    const startOfDay = new Date(Date.UTC(
+      reference.getUTCFullYear(),
+      reference.getUTCMonth(),
+      reference.getUTCDate(),
+    ));
+    const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
+
+    return transactions
+      .filter((t) => t.accountId === accountId && t.timestamp >= startOfDay && t.timestamp < endOfDay)
+      .reduce((sum, t) => sum + Math.abs(t.amount), 0);
+  }
 }

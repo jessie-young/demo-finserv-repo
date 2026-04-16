@@ -38,6 +38,10 @@ export class TransactionService {
     return repo.findByDateRange(accountId, startDate, endDate);
   }
 
+  async getDailyTotal(accountId: string, reference: Date = new Date()): Promise<number> {
+    return repo.getDailyTotal(accountId, reference);
+  }
+
   async getSpendingByCategory(accountId: string): Promise<Record<string, number>> {
     const result = await repo.findByAccountId(accountId, 1, 10000);
     const spending: Record<string, number> = {};
