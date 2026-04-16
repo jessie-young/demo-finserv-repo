@@ -12,6 +12,12 @@ const REFRESH_TOKEN_EXPIRY = '7d';
 const users: Map<string, User> = new Map();
 const refreshTokens: Set<string> = new Set();
 
+/** @internal Reset in-memory stores — for testing only */
+export function _resetAuthStore(): void {
+  users.clear();
+  refreshTokens.clear();
+}
+
 export class AuthService {
   async register(email: string, password: string, name: string): Promise<User> {
     if (users.has(email)) {
@@ -62,9 +68,8 @@ export class AuthService {
         throw new Error('User not found');
       }
 
-      // BUG: The old refresh token should be invalidated here to prevent
-      // token reuse attacks, but we never remove it from the set.
-      // refreshTokens.delete(refreshToken);  // <-- This line is missing
+      // Invalidate the old refresh token to prevent reuse/replay attacks
+      refreshTokens.delete(refreshToken);
 
       // Generate new token pair
       return this.generateTokenPair(user);
@@ -93,7 +98,7 @@ export class AuthService {
     );
 
     const refreshToken = jwt.sign(
-      { userId: user.id, email: user.email },
+      { userId: user.id, email: user.email, jti: uuidv4() },
       JWT_REFRESH_SECRET,
       { expiresIn: REFRESH_TOKEN_EXPIRY }
     );
