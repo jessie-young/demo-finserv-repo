@@ -3,9 +3,19 @@
  * Handles display formatting for all supported currencies.
  */
 
-export function formatCurrency(amount: number, currency: string): string {
-  // Format amount for display purposes
-  return new Intl.NumberFormat('en-US', {
+/** Default locale for each supported currency code. */
+export const CURRENCY_LOCALE_MAP: Record<string, string> = {
+  USD: 'en-US',
+  EUR: 'de-DE',
+  GBP: 'en-GB',
+  JPY: 'ja-JP',
+  CAD: 'en-CA',
+  AUD: 'en-AU',
+};
+
+export function formatCurrency(amount: number, currency: string, locale?: string): string {
+  const resolvedLocale = locale ?? CURRENCY_LOCALE_MAP[currency] ?? 'en-US';
+  return new Intl.NumberFormat(resolvedLocale, {
     style: 'currency',
     currency: currency,
   }).format(amount);
