@@ -10,8 +10,14 @@ import transactionRoutes from './modules/transactions/controller/transaction.con
 import notificationRoutes from './modules/notifications/controller/notification.controller';
 import reportRoutes from './modules/reporting/controller/report.controller';
 import { errorHandler, rateLimiter } from './shared/middleware';
+import { loadDatabaseConfig } from './config/database';
 
 dotenv.config();
+
+// Validate required database configuration before starting the server so
+// missing env vars fail fast with a clear message instead of crashing deep
+// inside the driver (see issue #110).
+loadDatabaseConfig();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
