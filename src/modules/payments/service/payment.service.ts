@@ -49,41 +49,67 @@ export class PaymentService {
   }
 
   /**
+   * Convert a dollar amount to integer cents to avoid floating-point errors.
+   * Uses Math.round to handle any floating-point imprecision from the caller.
+   */
+  private toCents(amount: number): number {
+    return Math.round(amount * 100);
+  }
+
+  /**
+   * Convert integer cents back to a dollar amount.
+   */
+  private toDollars(cents: number): number {
+    return cents / 100;
+  }
+
+  /**
    * Calculate the total fees for a payment.
    * Fee structure: 2.9% + $0.30 per transaction (standard processing fee).
    *
-   * WARNING: This uses floating point arithmetic on dollar amounts.
-   * For financial calculations, amounts should be represented as
-   * integer cents to avoid precision errors. For example:
-   *   0.1 + 0.2 === 0.30000000000000004 in JavaScript
+   * All arithmetic is performed in integer cents to avoid floating-point
+   * rounding errors on monetary values.
    */
   calculateFees(amount: number): { fee: number; total: number } {
-    const percentageFee = amount * 0.029;
-    const fixedFee = 0.30;
-    const fee = percentageFee + fixedFee;
-    const total = amount + fee;
-    return { fee, total };
+    const amountCents = this.toCents(amount);
+    const percentageFeeCents = Math.round(amountCents * 0.029);
+    const fixedFeeCents = 30; // $0.30 in cents
+    const feeCents = percentageFeeCents + fixedFeeCents;
+    const totalCents = amountCents + feeCents;
+    return { fee: this.toDollars(feeCents), total: this.toDollars(totalCents) };
   }
 
   /**
    * Split a bill among N participants.
    * Returns each participant's share including their portion of fees.
+   *
+   * Uses integer cents so the remainder is distributed one cent at a time
+   * to the first participants, ensuring shares always sum to the exact total.
    */
   splitPayment(totalAmount: number, numberOfParticipants: number): number[] {
-    const perPerson = totalAmount / numberOfParticipants;
-    return Array(numberOfParticipants).fill(perPerson);
+    const totalCents = this.toCents(totalAmount);
+    const baseCents = Math.floor(totalCents / numberOfParticipants);
+    const remainderCents = totalCents - baseCents * numberOfParticipants;
+
+    return Array.from({ length: numberOfParticipants }, (_, i) => {
+      const shareCents = baseCents + (i < remainderCents ? 1 : 0);
+      return this.toDollars(shareCents);
+    });
   }
 
   /**
    * Calculate running balance after a series of transactions.
    * Used for statement generation.
+   *
+   * Performs all accumulation in integer cents, converting back to
+   * dollars for each entry, to prevent floating-point drift.
    */
   calculateRunningBalance(startingBalance: number, amounts: number[]): number[] {
     const balances: number[] = [];
-    let current = startingBalance;
+    let currentCents = this.toCents(startingBalance);
     for (const amount of amounts) {
-      current = current + amount;  // floating point addition
-      balances.push(current);
+      currentCents = currentCents + this.toCents(amount);
+      balances.push(this.toDollars(currentCents));
     }
     return balances;
   }
