@@ -38,6 +38,15 @@ export class TransactionService {
     return repo.findByDateRange(accountId, startDate, endDate);
   }
 
+  async searchTransactions(
+    accountId: string,
+    query: string,
+    page: number = 1,
+    pageSize: number = 20
+  ): Promise<PaginatedResult<Transaction>> {
+    return repo.searchTransactions(accountId, query, page, pageSize);
+  }
+
   async getSpendingByCategory(accountId: string): Promise<Record<string, number>> {
     const result = await repo.findByAccountId(accountId, 1, 10000);
     const spending: Record<string, number> = {};

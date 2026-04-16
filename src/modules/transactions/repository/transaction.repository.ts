@@ -68,6 +68,41 @@ export class TransactionRepository {
     });
   }
 
+  /**
+   * Escape special characters (%, _, \) so they are treated as literals
+   * when used inside a SQL LIKE clause or in-memory pattern match.
+   */
+  private escapeLikePattern(raw: string): string {
+    return raw
+      .replace(/\\/g, '\\\\')
+      .replace(/%/g, '\\%')
+      .replace(/_/g, '\\_');
+  }
+
+  async searchTransactions(
+    accountId: string,
+    query: string,
+    page: number = 1,
+    pageSize: number = 20
+  ): Promise<PaginatedResult<Transaction>> {
+    // Escape special characters so they match literally
+    const safeQuery = this.escapeLikePattern(query).toLowerCase();
+
+    const filtered = transactions.filter((t) => {
+      if (t.accountId !== accountId) return false;
+      const haystack = `${t.description} ${t.category}`.toLowerCase();
+      return haystack.includes(safeQuery);
+    });
+
+    const sorted = filtered.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+    const total = sorted.length;
+    const totalPages = Math.ceil(total / pageSize) || 1;
+    const startIndex = (page - 1) * pageSize;
+    const data = sorted.slice(startIndex, startIndex + pageSize);
+
+    return { data, total, page, pageSize, totalPages };
+  }
+
   async getCategories(accountId: string): Promise<string[]> {
     const accountTxns = transactions.filter((t) => t.accountId === accountId);
     return [...new Set(accountTxns.map((t) => t.category))];

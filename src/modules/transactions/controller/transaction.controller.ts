@@ -53,6 +53,27 @@ router.get('/:accountId/categories', requireAuth, async (req: AuthenticatedReque
   }
 });
 
+router.get('/:accountId/search', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { accountId } = req.params;
+    const query = (req.query.q as string) || '';
+    const page = parseInt(req.query.page as string) || 1;
+    const pageSize = parseInt(req.query.pageSize as string) || 20;
+
+    if (!query.trim()) {
+      return res.status(400).json({ code: 'INVALID_QUERY', message: 'Search query is required' });
+    }
+
+    const result = await txnService.searchTransactions(accountId, query, page, pageSize);
+    res.json({
+      ...result,
+      hasMore: page < result.totalPages,
+    });
+  } catch (error: any) {
+    res.status(500).json({ code: 'INTERNAL_ERROR', message: error.message });
+  }
+});
+
 router.post('/', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { accountId, type, amount, currency, description, category } = req.body;
