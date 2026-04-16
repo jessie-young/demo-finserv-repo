@@ -1,3 +1,4 @@
+import nodemailer, { Transporter } from 'nodemailer';
 import { NotificationTemplate } from '../../../shared/types';
 
 // Predefined email templates
@@ -57,9 +58,61 @@ const templates: Map<string, NotificationTemplate> = new Map([
     `,
     variables: ['userName', 'alertType', 'alertMessage'],
   }],
+  ['large_transaction', {
+    id: 'large_transaction',
+    name: 'Large Transaction Alert',
+    subject: 'Large transaction alert: {{amount}} on {{fromAccount}}',
+    body: `
+      <html>
+        <body>
+          <h2 style="color: #cc0000;">Large Transaction Detected</h2>
+          <p>Hi {{userName}},</p>
+          <p>A {{alertReason}} transaction of <strong>{{amount}}</strong> was processed on your account.</p>
+          <ul>
+            <li>From: {{fromAccount}}</li>
+            <li>To: {{toAccount}}</li>
+            <li>Counterparty: {{recipientName}}</li>
+            <li>Date: {{date}}</li>
+            <li>Reference: {{reference}}</li>
+          </ul>
+          <p>If you do not recognize this activity, contact support immediately.</p>
+        </body>
+      </html>
+    `,
+    variables: ['userName', 'alertReason', 'amount', 'fromAccount', 'toAccount', 'recipientName', 'date', 'reference'],
+  }],
 ]);
 
+export interface LargeTransactionAlertVariables {
+  userName: string;
+  alertReason: string;
+  amount: string;
+  fromAccount: string;
+  toAccount: string;
+  recipientName: string;
+  date: string;
+  reference: string;
+}
+
 export class NotificationService {
+  private transporter: Transporter | null = null;
+
+  constructor(transporter?: Transporter) {
+    // Allow tests / callers to inject a transporter. Otherwise build one from
+    // SMTP_* environment variables when they are configured.
+    if (transporter) {
+      this.transporter = transporter;
+    } else if (process.env.SMTP_HOST) {
+      this.transporter = nodemailer.createTransport({
+        host: process.env.SMTP_HOST,
+        port: Number(process.env.SMTP_PORT) || 587,
+        auth: process.env.SMTP_USER
+          ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+          : undefined,
+      });
+    }
+  }
+
   /**
    * Render an email template with the provided variables.
    *
@@ -98,16 +151,33 @@ export class NotificationService {
   }
 
   /**
-   * Send a notification email (mock implementation).
-   * In production, this would use nodemailer or an email service.
+   * Send a notification email. Uses the configured SMTP transport when
+   * SMTP_HOST is set, otherwise falls back to a no-op mock (useful for
+   * local development and tests).
    */
   async sendEmail(to: string, templateId: string, variables: Record<string, string>): Promise<{ messageId: string }> {
     const { subject, html } = this.renderTemplate(templateId, variables);
 
-    // Mock email sending
-    console.log(`[EMAIL] To: ${to}, Subject: ${subject}`);
+    if (this.transporter) {
+      const from = process.env.SMTP_FROM || 'no-reply@finserv.local';
+      const info = await this.transporter.sendMail({ from, to, subject, html });
+      return { messageId: info.messageId || `msg-${Date.now()}` };
+    }
 
+    // Mock email sending when no transport is configured
+    console.log(`[EMAIL] To: ${to}, Subject: ${subject}`);
     return { messageId: `msg-${Date.now()}` };
+  }
+
+  /**
+   * Send a large-transaction alert. Convenience wrapper around sendEmail
+   * that renders the 'large_transaction' template.
+   */
+  async sendLargeTransactionAlert(
+    to: string,
+    variables: LargeTransactionAlertVariables
+  ): Promise<{ messageId: string }> {
+    return this.sendEmail(to, 'large_transaction', { ...variables });
   }
 
   /**
