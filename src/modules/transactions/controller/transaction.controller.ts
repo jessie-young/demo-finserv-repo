@@ -15,12 +15,7 @@ router.get('/:accountId', requireAuth, async (req: AuthenticatedRequest, res: Re
 
     res.json({
       ...result,
-      // BUG: Off-by-one in hasMore check — uses <= instead of <
-      // When page equals totalPages, there are no more pages, but this
-      // returns hasMore: true, causing clients to fetch one extra empty page.
-      // Some clients that auto-paginate based on hasMore will loop or show
-      // duplicate entries at the boundary.
-      hasMore: page <= result.totalPages,
+      hasMore: page < result.totalPages,
     });
   } catch (error: any) {
     res.status(500).json({ code: 'INTERNAL_ERROR', message: error.message });
