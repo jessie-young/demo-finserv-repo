@@ -43,19 +43,9 @@ export class ReportService {
 
   /**
    * Generate a monthly summary report for an account.
-   *
-   * BUG: Off-by-one in date range calculation. Uses day 1 to day 27
-   * (hardcoded) instead of the actual last day of the month.
-   * This misses transactions from the 28th onwards, which is
-   * especially problematic for months with 31 days and for
-   * end-of-month payroll processing.
    */
   async generateMonthlyReport(accountId: string, year: number, month: number) {
-    // Create date range for the month
-    const startDate = new Date(year, month - 1, 1);
-    // BUG: Hardcoded to day 27 instead of using the actual last day of the month
-    // This was likely a copy-paste error from a test fixture
-    const endDate = new Date(year, month - 1, 27, 23, 59, 59);
+    const { start: startDate, end: endDate } = getDateRangeForMonth(year, month);
 
     const transactions = await txnService.getTransactionsByDateRange(
       accountId,
