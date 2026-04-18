@@ -52,19 +52,28 @@ export class TransactionRepository {
     };
   }
 
+  /**
+   * Return transactions in `[startInclusive, endExclusive)` for the given
+   * account.
+   *
+   * Callers MUST pass bounds as UTC `Date` instants that already cover the
+   * caller's intended local window — the repository performs no timezone
+   * normalization. See `TransactionController` for how `start`/`end` query
+   * strings plus an optional `tz` are expanded to UTC via
+   * `startOfDayInTimeZone` / `endOfDayExclusiveInTimeZone`.
+   *
+   * The upper bound is *exclusive* so that a transaction at exactly
+   * midnight of the next local day is not double-counted across adjacent
+   * ranges, and so we avoid the `<=` inclusive-endpoint edge case.
+   */
   async findByDateRange(
     accountId: string,
-    startDate: Date,
-    endDate: Date
+    startInclusive: Date,
+    endExclusive: Date
   ): Promise<Transaction[]> {
     return transactions.filter((t) => {
       if (t.accountId !== accountId) return false;
-      // BUG 7: Date range filter ignoring timezone — compares timestamps
-      // directly without normalizing to the same timezone. A transaction
-      // at 11pm EST on Jan 31 has a UTC timestamp of 4am Feb 1, so it
-      // would be excluded from a "January" query if the range boundaries
-      // are constructed in UTC.
-      return t.timestamp >= startDate && t.timestamp <= endDate;
+      return t.timestamp >= startInclusive && t.timestamp < endExclusive;
     });
   }
 
