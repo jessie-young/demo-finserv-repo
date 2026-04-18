@@ -30,12 +30,18 @@ export class TransactionService {
     return repo.findByAccountId(accountId, page, pageSize);
   }
 
+  /**
+   * Fetch transactions whose UTC timestamp falls in the half-open window
+   * `[startInclusive, endExclusive)`. Timezone interpretation of the
+   * caller-provided calendar range is the controller's responsibility —
+   * see `TransactionController` for the `tz` query-param contract.
+   */
   async getTransactionsByDateRange(
     accountId: string,
-    startDate: Date,
-    endDate: Date
+    startInclusive: Date,
+    endExclusive: Date
   ): Promise<Transaction[]> {
-    return repo.findByDateRange(accountId, startDate, endDate);
+    return repo.findByDateRange(accountId, startInclusive, endExclusive);
   }
 
   async getSpendingByCategory(accountId: string): Promise<Record<string, number>> {
