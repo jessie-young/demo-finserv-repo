@@ -4,6 +4,7 @@
  */
 
 import { format, startOfDay, endOfDay, differenceInDays } from 'date-fns';
+import { zonedTimeToUtc } from 'date-fns-tz';
 
 export function formatDate(date: Date, fmt: string = 'yyyy-MM-dd'): string {
   return format(date, fmt);
@@ -62,4 +63,54 @@ export function daysAgo(n: number, from: Date = new Date()): Date {
 
 export function daysBetween(start: Date, end: Date): number {
   return differenceInDays(end, start);
+}
+
+/**
+ * Parse a calendar date string (e.g. "2025-01-31") as the start of that
+ * calendar day in the given IANA timezone, and return the corresponding
+ * UTC instant. Defaults to UTC when no timezone is provided.
+ *
+ * Example:
+ *   startOfDayInTimeZone('2025-01-31', 'America/New_York')
+ *     -> 2025-01-31T05:00:00.000Z (EST, UTC-5)
+ */
+export function startOfDayInTimeZone(dateStr: string, timeZone: string = 'UTC'): Date {
+  // Anchor the input to midnight local time in the given zone, then convert
+  // to the equivalent UTC instant.
+  return zonedTimeToUtc(`${dateStr} 00:00:00.000`, timeZone);
+}
+
+/**
+ * Parse a calendar date string and return the UTC instant marking the
+ * exclusive end of that calendar day in the given IANA timezone (i.e. the
+ * start of the following day in that zone). Defaults to UTC.
+ *
+ * Using an exclusive upper bound avoids the inclusive-endpoint edge case
+ * where a transaction recorded at exactly 23:59:59.999 local might be
+ * missed (or double-counted across adjacent ranges) due to millisecond
+ * precision. It also transparently handles DST transitions.
+ *
+ * Example:
+ *   endOfDayExclusiveInTimeZone('2025-01-31', 'America/New_York')
+ *     -> 2025-02-01T05:00:00.000Z
+ */
+export function endOfDayExclusiveInTimeZone(dateStr: string, timeZone: string = 'UTC'): Date {
+  // Resolve the exclusive upper bound from the *next* calendar day in the
+  // target zone, so DST "spring-forward" / "fall-back" transitions are
+  // respected at the day boundary (rather than naively adding 24h in UTC).
+  const next = nextCalendarDay(dateStr);
+  return zonedTimeToUtc(`${next} 00:00:00.000`, timeZone);
+}
+
+// Advance a "YYYY-MM-DD" string by one calendar day without any timezone
+// interpretation. Using UTC math here is safe because we only care about
+// incrementing the Gregorian date — the zone is re-applied by the caller.
+function nextCalendarDay(dateStr: string): string {
+  const [y, m, d] = dateStr.split('-').map((n) => parseInt(n, 10));
+  const utc = new Date(Date.UTC(y, m - 1, d));
+  utc.setUTCDate(utc.getUTCDate() + 1);
+  const yyyy = utc.getUTCFullYear();
+  const mm = String(utc.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(utc.getUTCDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
 }
