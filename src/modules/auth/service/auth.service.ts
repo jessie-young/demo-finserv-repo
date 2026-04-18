@@ -62,9 +62,8 @@ export class AuthService {
         throw new Error('User not found');
       }
 
-      // BUG: The old refresh token should be invalidated here to prevent
-      // token reuse attacks, but we never remove it from the set.
-      // refreshTokens.delete(refreshToken);  // <-- This line is missing
+      // Invalidate the old refresh token to prevent token reuse/replay attacks.
+      refreshTokens.delete(refreshToken);
 
       // Generate new token pair
       return this.generateTokenPair(user);
