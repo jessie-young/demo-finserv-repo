@@ -38,5 +38,34 @@ describe('AuthService', () => {
       expect(newTokens.accessToken).toBeDefined();
       expect(newTokens.refreshToken).toBeDefined();
     });
+
+    it('should invalidate the old refresh token after use to prevent replay', async () => {
+      await authService.register('replay@example.com', 'password123', 'Replay User');
+      const tokens = await authService.login('replay@example.com', 'password123');
+
+      // First refresh succeeds.
+      await authService.refreshAccessToken(tokens.refreshToken);
+
+      // Reusing the same refresh token must fail.
+      await expect(authService.refreshAccessToken(tokens.refreshToken)).rejects.toThrow(
+        'Invalid refresh token'
+      );
+    });
+
+    it('should allow the newly issued refresh token to be used exactly once', async () => {
+      await authService.register('rotate@example.com', 'password123', 'Rotate User');
+      const tokens = await authService.login('rotate@example.com', 'password123');
+
+      const rotated = await authService.refreshAccessToken(tokens.refreshToken);
+      const rotatedAgain = await authService.refreshAccessToken(rotated.refreshToken);
+
+      expect(rotatedAgain.accessToken).toBeDefined();
+      expect(rotatedAgain.refreshToken).toBeDefined();
+
+      // The intermediate refresh token is now also invalidated.
+      await expect(authService.refreshAccessToken(rotated.refreshToken)).rejects.toThrow(
+        'Invalid refresh token'
+      );
+    });
   });
 });

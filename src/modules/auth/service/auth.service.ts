@@ -62,9 +62,8 @@ export class AuthService {
         throw new Error('User not found');
       }
 
-      // BUG: The old refresh token should be invalidated here to prevent
-      // token reuse attacks, but we never remove it from the set.
-      // refreshTokens.delete(refreshToken);  // <-- This line is missing
+      // Invalidate the old refresh token to prevent token reuse attacks.
+      refreshTokens.delete(refreshToken);
 
       // Generate new token pair
       return this.generateTokenPair(user);
@@ -93,7 +92,7 @@ export class AuthService {
     );
 
     const refreshToken = jwt.sign(
-      { userId: user.id, email: user.email },
+      { userId: user.id, email: user.email, jti: uuidv4() },
       JWT_REFRESH_SECRET,
       { expiresIn: REFRESH_TOKEN_EXPIRY }
     );
